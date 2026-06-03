@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Daniel Espitia · AI Implementation Specialist</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Sora:wght@300;400;600;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  :root{
+    --bg:#070b0a;--ink:#e8f0ed;--muted:#7d8c87;--lime:#c8ff4d;--lime-dim:#8fb838;--green:#1e6b4f;
+    --line:rgba(200,255,77,0.14);--card:rgba(255,255,255,0.03);
+    --display:'Sora',sans-serif;--mono:'Space Mono',monospace;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font-family:var(--display)}
+  body{position:relative}
+  #bg3d{position:fixed;inset:0;z-index:0;display:block}
+  .glow{position:fixed;inset:0;z-index:1;pointer-events:none;background:radial-gradient(45% 55% at 20% 25%, rgba(30,107,79,0.25), transparent 70%),radial-gradient(50% 50% at 82% 80%, rgba(30,107,79,0.20), transparent 72%);mix-blend-mode:screen;}
+  .grain{position:fixed;inset:0;z-index:2;pointer-events:none;opacity:0.045;mix-blend-mode:overlay;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");}
+  .vignette{position:fixed;inset:0;z-index:2;pointer-events:none;background:radial-gradient(120% 120% at 50% 50%, transparent 55%, rgba(0,0,0,0.55) 100%);}
+
+  .deck{position:relative;z-index:3;height:100vh;width:100vw;perspective:1400px;perspective-origin:50% 50%}
+  .slide{position:absolute;inset:0;padding:clamp(40px,6vw,96px);flex-direction:column;justify-content:center;opacity:0;visibility:hidden;transform:translateZ(-380px) rotateX(6deg);transition:opacity .7s ease, transform .9s cubic-bezier(.2,.75,.2,1), visibility .9s;transform-style:preserve-3d;display:flex;pointer-events:none}
+  .slide.active{opacity:1;visibility:visible;transform:translateZ(0) rotateX(0);pointer-events:auto}
+  .slide.leaving{transform:translateZ(420px) rotateX(-5deg);opacity:0}
+
+  .tag{font-family:var(--mono);font-size:13px;letter-spacing:3px;text-transform:uppercase;color:var(--lime);display:inline-flex;align-items:center;gap:10px;margin-bottom:28px}
+  .tag::before{content:"";width:28px;height:1px;background:var(--lime)}
+  h1{font-weight:800;line-height:0.98;letter-spacing:-0.03em;font-size:clamp(44px,7vw,104px);text-shadow:0 8px 40px rgba(0,0,0,0.5)}
+  h2{font-weight:800;line-height:1.02;letter-spacing:-0.025em;font-size:clamp(34px,5vw,68px);text-shadow:0 8px 40px rgba(0,0,0,0.5)}
+  .lead{font-weight:300;color:var(--muted);font-size:clamp(18px,2vw,26px);line-height:1.5;max-width:60ch;margin-top:24px}
+  .accent{color:var(--lime)}
+
+  .r{opacity:0;transform:translateY(28px);filter:blur(6px)}
+  .slide.active .r{animation:rise .85s cubic-bezier(.2,.7,.2,1) forwards}
+  @keyframes rise{to{opacity:1;transform:translateY(0);filter:blur(0)}}
+  .slide.active .d1{animation-delay:.15s}.slide.active .d2{animation-delay:.28s}.slide.active .d3{animation-delay:.42s}.slide.active .d4{animation-delay:.56s}.slide.active .d5{animation-delay:.70s}
+
+  .wipe{height:1px;background:var(--lime);width:0;margin:34px 0;opacity:.6;box-shadow:0 0 12px var(--lime)}
+  .slide.active .wipe{animation:wipe 1s ease .55s forwards}
+  @keyframes wipe{to{width:min(420px,60%)}}
+
+  .meta{position:absolute;bottom:clamp(28px,4vw,52px);left:clamp(40px,6vw,96px);right:clamp(40px,6vw,96px);display:flex;justify-content:space-between;align-items:center;font-family:var(--mono);font-size:12px;letter-spacing:2px;color:var(--muted)}
+  .meta .name{color:var(--ink)}
+  .progress{position:fixed;top:0;left:0;height:3px;background:var(--lime);z-index:20;transition:width .6s cubic-bezier(.2,.7,.2,1);box-shadow:0 0 18px var(--lime)}
+  .dots{position:fixed;right:28px;top:50%;transform:translateY(-50%);z-index:20;display:flex;flex-direction:column;gap:12px}
+  .dot{width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,0.18);cursor:pointer;transition:.3s;border:none}
+  .dot.on{background:var(--lime);transform:scale(1.5);box-shadow:0 0 12px var(--lime)}
+  .hint{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:20;font-family:var(--mono);font-size:11px;letter-spacing:2px;color:var(--muted);opacity:.55}
+  .cursor{display:inline-block;width:0.55ch;height:1em;background:var(--lime);margin-left:6px;vertical-align:-2px;animation:blink 1s steps(2) infinite;box-shadow:0 0 10px var(--lime)}
+  @keyframes blink{50%{opacity:0}}
+
+  .cards{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:18px;transform-style:preserve-3d}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:30px 30px 34px;position:relative;overflow:hidden;transform-style:preserve-3d;transition:transform .25s cubic-bezier(.2,.7,.2,1), box-shadow .3s ease;will-change:transform;backdrop-filter:blur(6px);cursor:pointer}
+  .card::after{content:"";position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,var(--lime),transparent)}
+  .card .spec{position:absolute;inset:0;border-radius:18px;opacity:0;transition:opacity .3s;pointer-events:none;background:radial-gradient(circle at var(--mx,50%) var(--my,50%), rgba(200,255,77,0.12), transparent 45%)}
+  .card:hover .spec{opacity:1}
+  .card>*{transform:translateZ(40px)}
+  .card .no{font-family:var(--mono);color:var(--lime-dim);font-size:13px;letter-spacing:2px}
+  .card h3{font-size:clamp(20px,2vw,27px);font-weight:600;margin:10px 0 12px;line-height:1.15}
+  .card p{color:var(--muted);font-weight:300;font-size:15px;line-height:1.55}
+  .stack{display:flex;flex-wrap:wrap;gap:7px;margin-top:18px}
+  .chip{font-family:var(--mono);font-size:11px;letter-spacing:1px;padding:5px 11px;border:1px solid var(--line);border-radius:99px;color:var(--ink);background:rgba(200,255,77,0.04)}
+  .opentag{position:absolute;bottom:18px;right:22px;font-family:var(--mono);font-size:11px;letter-spacing:1px;color:var(--lime);display:flex;align-items:center;gap:6px;opacity:.5;transition:opacity .3s}
+  .card:hover .opentag{opacity:1}
+
+  .skillgrid{display:grid;grid-template-columns:1fr;gap:20px;margin-top:20px;max-width:620px}
+  .skillcol h4{font-family:var(--mono);font-size:13px;letter-spacing:3px;color:var(--lime);text-transform:uppercase;margin-bottom:20px}
+  .skillcol ul{list-style:none}
+  .skillcol li{font-size:clamp(17px,1.7vw,22px);font-weight:300;padding:11px 0;border-bottom:1px solid rgba(255,255,255,0.06);display:flex;align-items:center;gap:14px}
+  .skillcol li::before{content:"→";color:var(--lime-dim);font-family:var(--mono)}
+
+  .built{align-items:flex-start}
+  .codeline{font-family:var(--mono);color:var(--lime);font-size:clamp(13px,1.4vw,16px);letter-spacing:1px;margin-top:30px;opacity:.9;text-shadow:0 0 14px rgba(200,255,77,0.5)}
+  .contact{display:flex;flex-direction:column;gap:8px;margin-top:30px;font-family:var(--mono);font-size:clamp(13px,1.4vw,16px);color:var(--ink);letter-spacing:1px}
+  .contact span{color:var(--lime-dim)}
+
+  /* ---------- PERSONAL · floating bubbles ---------- */
+  .bubble-field{position:absolute;inset:0;pointer-events:none}
+  .bubble{position:absolute;width:var(--sz,150px);height:var(--sz,150px);border-radius:50%;pointer-events:auto;cursor:pointer;background:radial-gradient(circle at 32% 28%, rgba(200,255,77,0.22), rgba(30,107,79,0.12) 55%, rgba(255,255,255,0.02) 100%);border:1px solid rgba(200,255,77,0.28);backdrop-filter:blur(4px);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;box-shadow:inset 0 0 30px rgba(200,255,77,0.08), 0 8px 40px rgba(0,0,0,0.35);transition:transform .3s ease, box-shadow .3s ease;animation:float var(--dur,7s) ease-in-out infinite alternate}
+  .bubble:hover{transform:scale(1.07);box-shadow:inset 0 0 40px rgba(200,255,77,0.18), 0 0 40px rgba(200,255,77,0.25)}
+  .bubble .emoji{font-size:clamp(26px,3vw,40px);margin-bottom:6px;filter:drop-shadow(0 4px 8px rgba(0,0,0,0.4))}
+  .bubble .blabel{font-family:var(--mono);font-size:clamp(10px,1.1vw,12px);letter-spacing:1.5px;text-transform:uppercase;color:var(--lime);padding:0 10px}
+  .bubble .sheen{position:absolute;top:14%;left:20%;width:26%;height:18%;border-radius:50%;background:rgba(255,255,255,0.4);filter:blur(3px);transform:rotate(-18deg)}
+  @keyframes float{0%{transform:translateY(0) translateX(0)}50%{transform:translateY(-14px) translateX(6px)}100%{transform:translateY(8px) translateX(-6px)}}
+  .bubble.popped{animation:pop .45s cubic-bezier(.3,1.4,.5,1) forwards;pointer-events:none}
+  @keyframes pop{0%{transform:scale(1)}40%{transform:scale(1.3);opacity:.9}100%{transform:scale(0);opacity:0}}
+  .frag{position:absolute;width:7px;height:7px;border-radius:50%;background:var(--lime);pointer-events:none;z-index:30}
+
+  .pcard{position:fixed;z-index:35;max-width:340px;background:rgba(10,16,14,0.94);border:1px solid rgba(200,255,77,0.4);border-radius:16px;padding:22px 24px;box-shadow:0 0 50px rgba(200,255,77,0.18);opacity:0;transform:translateY(14px) scale(.9);transition:opacity .4s ease, transform .5s cubic-bezier(.2,.8,.2,1);backdrop-filter:blur(10px)}
+  .pcard.show{opacity:1;transform:translateY(0) scale(1)}
+  .pcard .pc-emoji{font-size:30px;margin-bottom:10px}
+  .pcard h4{font-size:19px;font-weight:600;margin-bottom:8px;color:var(--ink)}
+  .pcard p{color:var(--muted);font-weight:300;font-size:14px;line-height:1.55}
+  .pcard .pc-meta{font-family:var(--mono);font-size:11px;color:var(--lime-dim);letter-spacing:1px;margin-top:10px}
+  .pcard .pc-close{position:absolute;top:12px;right:14px;cursor:pointer;color:var(--muted);font-size:14px;font-family:var(--mono)}
+  .pcard .pc-close:hover{color:var(--lime)}
+  .personal-intro{position:relative;z-index:4;pointer-events:none}
+  .hint-personal{font-family:var(--mono);font-size:12px;letter-spacing:1px;color:var(--lime-dim);margin-top:18px}
+
+  /* ---------- SKILLS · floating tool icons ---------- */
+  .tool-field{position:absolute;left:46%;right:clamp(40px,6vw,96px);top:clamp(70px,12vw,150px);bottom:120px;pointer-events:none;z-index:4}
+  .tool-icon{position:absolute;width:var(--sz,80px);height:var(--sz,80px);display:flex;align-items:center;justify-content:center;animation:toolfloat var(--dur,8s) ease-in-out var(--delay,0s) infinite alternate;will-change:transform}
+  .tool-icon.tb{animation-name:toolfloat-b}
+  .tool-icon::before{content:"";position:absolute;inset:-22%;border-radius:50%;background:radial-gradient(circle, rgba(200,255,77,0.22), rgba(30,107,79,0.10) 55%, transparent 70%);filter:blur(7px);z-index:-1}
+  .tool-icon img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 0 10px rgba(200,255,77,0.55)) drop-shadow(0 4px 10px rgba(0,0,0,0.4));opacity:.92}
+  .tool-pill{font-family:var(--mono);font-size:12px;letter-spacing:1px;padding:8px 14px;border:1px solid rgba(200,255,77,0.4);border-radius:99px;color:var(--lime);background:rgba(200,255,77,0.06);white-space:nowrap;box-shadow:0 0 18px rgba(200,255,77,0.18)}
+  @keyframes toolfloat{0%{transform:translate(0,0) rotate(-2deg)}50%{transform:translate(7px,-16px) rotate(2deg)}100%{transform:translate(-6px,10px) rotate(-1deg)}}
+  @keyframes toolfloat-b{0%{transform:translate(0,0) rotate(2deg)}50%{transform:translate(-10px,-12px) rotate(-3deg)}100%{transform:translate(8px,13px) rotate(1deg)}}
+
+  /* detail overlays */
+  .detail{position:fixed;inset:0;z-index:40;background:rgba(7,11,10,0.86);backdrop-filter:blur(14px);display:flex;flex-direction:column;padding:clamp(28px,5vw,72px);opacity:0;visibility:hidden;transform:rotateY(-12deg) translateZ(-200px) scale(.94);transform-origin:center;transition:opacity .55s ease, transform .7s cubic-bezier(.2,.8,.2,1), visibility .7s;perspective:1600px}
+  .detail.open{opacity:1;visibility:visible;transform:rotateY(0) translateZ(0) scale(1)}
+  .detail-head{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px}
+  .detail-head .dtag{font-family:var(--mono);font-size:12px;letter-spacing:3px;text-transform:uppercase;color:var(--lime)}
+  .detail-head h2{font-size:clamp(26px,3.4vw,46px);margin-top:10px}
+  .detail-head .sub{color:var(--muted);font-weight:300;font-size:clamp(14px,1.5vw,18px);margin-top:8px;font-family:var(--mono);letter-spacing:1px}
+  .close{background:rgba(255,255,255,0.05);border:1px solid var(--line);color:var(--ink);font-family:var(--mono);font-size:12px;letter-spacing:2px;padding:10px 18px;border-radius:99px;cursor:pointer;transition:.25s;white-space:nowrap}
+  .close:hover{background:var(--lime);color:#0a0e0d;border-color:var(--lime)}
+  .flow{display:flex;gap:14px;margin-top:30px;flex-wrap:wrap;align-items:stretch;flex:1;align-content:flex-start}
+  .step{flex:1;min-width:150px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 18px;position:relative;opacity:0;transform:translateY(30px) rotateX(12deg);transform-origin:bottom;transform-style:preserve-3d}
+  .detail.open .step{animation:stepin .7s cubic-bezier(.2,.8,.2,1) forwards}
+  @keyframes stepin{to{opacity:1;transform:translateY(0) rotateX(0)}}
+  .step .sn{font-family:var(--mono);font-size:11px;color:var(--lime-dim);letter-spacing:2px}
+  .step h4{font-size:17px;font-weight:600;margin:8px 0 6px;line-height:1.15}
+  .step .res{font-family:var(--mono);font-size:20px;font-weight:700;color:var(--lime);margin:10px 0 6px;text-shadow:0 0 12px rgba(200,255,77,0.4)}
+  .step .tool{font-family:var(--mono);font-size:11px;color:var(--muted);letter-spacing:.5px;line-height:1.4}
+  .step.human{border-color:rgba(200,255,77,0.4);background:rgba(200,255,77,0.05)}
+  .step .arrow{position:absolute;right:-12px;top:50%;transform:translateY(-50%);color:var(--lime-dim);font-size:18px;z-index:2}
+  .step:last-child .arrow{display:none}
+  .footnote{margin-top:26px;display:flex;flex-direction:column;gap:10px}
+  .fn{font-family:var(--mono);font-size:13px;letter-spacing:.5px;line-height:1.5;padding:12px 16px;border-radius:10px}
+  .fn.ai{background:rgba(30,107,79,0.18);border:1px solid rgba(30,107,79,0.4);color:#9fe0c4}
+  .fn.hu{background:rgba(200,255,77,0.07);border:1px solid var(--line);color:var(--ink)}
+  .dframe{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:30px;flex:1;align-content:flex-start}
+  .dbox{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px 22px;opacity:0;transform:translateY(30px) rotateX(12deg);transform-origin:bottom}
+  .detail.open .dbox{animation:stepin .7s cubic-bezier(.2,.8,.2,1) forwards}
+  .dbox .dn{font-family:var(--mono);font-size:11px;color:var(--lime-dim);letter-spacing:2px}
+  .dbox h4{font-size:19px;font-weight:600;margin:8px 0 10px}
+  .dbox p{color:var(--muted);font-weight:300;font-size:14px;line-height:1.55}
+  .dbox .key{color:var(--lime);font-weight:400}
+  .dbox.win{border-color:rgba(200,255,77,0.45);background:rgba(200,255,77,0.06)}
+
+  @media(max-width:900px){.cards,.dframe{grid-template-columns:1fr}.flow{flex-direction:column}.step .arrow{display:none}.dots{display:none}.tool-field{display:none}.skillgrid{max-width:none}}
+
+  /* ---------- MOBILE ---------- */
+  @media(max-width:680px){
+    .slide{padding:clamp(24px,7vw,40px) clamp(20px,6vw,40px)}
+    .meta{flex-direction:column;align-items:flex-start;gap:4px;font-size:10px;letter-spacing:1.5px;bottom:18px}
+    .cards{gap:16px}
+    .card{padding:24px 22px 30px}
+    .lead{margin-top:18px}
+    .wipe{margin:24px 0}
+    .bubble{--sz:108px!important}
+    .bubble .emoji{font-size:30px}
+    .pcard{max-width:min(86vw,340px)}
+    .detail{padding:24px 20px}
+    .dframe{gap:14px;margin-top:20px}
+    .hint{font-size:10px;letter-spacing:1px;padding:0 12px;text-align:center}
+  }
+  @media(max-width:480px){
+    .bubble{--sz:92px!important}
+    .bubble .blabel{font-size:10px}
+  }
+  @media(prefers-reduced-motion:reduce){.tool-icon{animation:none}}
+</style>
+</head>
+<body>
+  <canvas id="bg3d"></canvas>
+  <div class="glow"></div>
+  <div class="grain"></div>
+  <div class="vignette"></div>
+  <div class="progress" id="progress"></div>
+  <div class="dots" id="dots"></div>
+
+  <div class="deck" id="deck">
+
+    <!-- 1 · COVER -->
+    <section class="slide active">
+      <div class="tag r d1">Application · AI Implementation Specialist</div>
+      <h1 class="r d2">Daniel<br>Espitia <span class="accent">Barrios</span></h1>
+      <p class="lead r d3">I like building things with AI, and I learn fast.<span class="cursor"></span></p>
+      <div class="wipe"></div>
+      <p class="r d4" style="font-family:var(--mono);font-size:13px;letter-spacing:2px;color:var(--muted)">FOR ERIK SCHWARTZ · STRATEGIC AI PARTNER</p>
+      <div class="meta"><span class="name">DANIEL ESPITIA</span><span>BOGOTÁ, COLOMBIA · WORKS ON EASTERN TIME</span><span>01 / 07</span></div>
+    </section>
+
+    <!-- 2 · PERSONAL (bubbles) -->
+    <section class="slide" id="slide-personal" style="justify-content:flex-start">
+      <div class="personal-intro">
+        <div class="tag r d1">First, a little about me · pop the bubbles</div>
+        <h2 class="r d2" style="font-size:clamp(28px,3.6vw,46px)">A few things that<br>make me, me.</h2>
+        <div class="hint-personal r d3">tap a bubble to pop it ↗</div>
+      </div>
+      <div class="bubble-field" id="bubbleField">
+        <div class="bubble" style="--sz:170px;--dur:8s;left:6%;top:46%"
+          data-emoji="🇨🇴" data-title="I'm from Colombia" data-meta="Bogotá"
+          data-text="I'm Colombian, and I think it shows in how I work. We tend to be warm, resourceful, and good at solving things without waiting for perfect conditions. That's probably why I'd rather build something than wait for someone to tell me to.">
+          <div class="sheen"></div><div class="emoji">🇨🇴</div><div class="blabel">Colombia</div>
+        </div>
+        <div class="bubble" style="--sz:150px;--dur:7s;left:27%;top:30%"
+          data-emoji="📖" data-title="What I'm reading" data-meta="Joe Carlsmith"
+          data-text="Right now, Building AIs that do human-like philosophy by Joe Carlsmith. I like thinking about where this whole thing is going, not just which button to press.">
+          <div class="sheen"></div><div class="emoji">📖</div><div class="blabel">Reading</div>
+        </div>
+        <div class="bubble" style="--sz:160px;--dur:9s;left:46%;top:52%"
+          data-emoji="🎤" data-title="I sing" data-meta="lessons now · choir before"
+          data-text="I take singing lessons, and I want to get back into a choir like I did in university. Singing with other people just resets something for me.">
+          <div class="sheen"></div><div class="emoji">🎤</div><div class="blabel">Singing</div>
+        </div>
+        <div class="bubble" style="--sz:155px;--dur:7.5s;left:64%;top:30%"
+          data-emoji="🎓" data-title="A course I'm on" data-meta="Claude Code &amp; Coding Agents"
+          data-text="I'm currently taking an advanced Claude Code and coding-agents course, building real projects along the way: an AI digital-twin site, a chat-driven kanban tool, a legal-doc assistant, and a live trading workstation. Sub-agents, MCP, skills, all of it.">
+          <div class="sheen"></div><div class="emoji">🎓</div><div class="blabel">Learning</div>
+        </div>
+        <div class="bubble" style="--sz:165px;--dur:8.5s;left:80%;top:52%"
+          data-emoji="✈️" data-title="Places I've been" data-meta="3 countries · UK is the dream"
+          data-text="I've traveled around Venezuela, Panama, and Mexico, and I actually lived and worked in Panama for a while. The UK is next on my list. I like being dropped somewhere new and working it out.">
+          <div class="sheen"></div><div class="emoji">✈️</div><div class="blabel">Travel</div>
+        </div>
+      </div>
+      <div class="meta"><span class="name">DANIEL ESPITIA</span><span>A LITTLE ABOUT ME</span><span>02 / 07</span></div>
+    </section>
+
+    <!-- 3 · FIT -->
+    <section class="slide">
+      <div class="tag r d1">Why we'd work well together</div>
+      <h2 class="r d2">You build <span class="accent">with</span> teams,<br>not for them.</h2>
+      <p class="lead r d3">That's how I like to work too. On a recent client project, the team was buried in manual work. I didn't wait around for instructions. I found where the time was going, built a system to handle most of it, tested it on real data, and set it up so it keeps running on its own.</p>
+      <p class="lead r d4" style="margin-top:18px">I've been using Claude every day for about two years now. Not for chatbots, for building things that actually run.</p>
+      <div class="meta"><span class="name">DANIEL ESPITIA</span><span>THE FIT</span><span>03 / 07</span></div>
+    </section>
+
+    <!-- 4 · EXPERIENCE -->
+    <section class="slide">
+      <div class="tag r d1">What I've built · click a card</div>
+      <h2 class="r d2" style="font-size:clamp(28px,3.6vw,48px)">Two things I built that<br>fit this role.</h2>
+      <div class="cards">
+        <div class="card r d3" onclick="openDetail('p1')">
+          <div class="spec"></div>
+          <div class="no">PROJECT 01 · CONSULTING ENGAGEMENT</div>
+          <h3>AI commercial-intelligence pipeline</h3>
+          <p>A controlled exercise for a recruiting-agency client. It finds in-market companies, enriches them, scores fit with Claude, and gets outreach ready. Phase 1 is built and already runs on real data.</p>
+          <div class="stack"><span class="chip">Apify</span><span class="chip">Claude API</span><span class="chip">Python</span><span class="chip">n8n</span></div>
+          <div class="opentag">SEE HOW IT WORKS →</div>
+        </div>
+        <div class="card r d4" onclick="openDetail('p2')">
+          <div class="spec"></div>
+          <div class="no">PROJECT 02 · TOOLING DECISION</div>
+          <h3>AI tooling evaluation sprint</h3>
+          <p>Five AI sourcing tools, one hard integration constraint. I ran live trials, cut through the marketing, and gave the team one clear call they could act on the same week.</p>
+          <div class="stack"><span class="chip">5 tools</span><span class="chip">ATS-fit</span><span class="chip">live demos</span></div>
+          <div class="opentag">SEE THE DECISION →</div>
+        </div>
+      </div>
+      <div class="meta"><span class="name">DANIEL ESPITIA</span><span>WHAT I'VE BUILT</span><span>04 / 07</span></div>
+    </section>
+
+    <!-- 5 · SKILLS -->
+    <section class="slide">
+      <div class="tag r d1">The tools I work with</div>
+      <h2 class="r d2" style="font-size:clamp(30px,4vw,56px)">What I work with<br>day to day.</h2>
+      <div class="skillgrid">
+        <div class="skillcol r d3"><ul><li>Claude and Claude Code, every day</li><li>Agents, automations, MCP</li><li>Python for data and automation</li><li>Git and GitHub</li><li>APIs, scrapers, profile scoring</li></ul></div>
+      </div>
+      <div class="tool-field" aria-hidden="true">
+        <div class="tool-icon" style="--sz:96px;--dur:7.5s;--delay:0s;left:30%;top:6%">
+          <img src="https://cdn.simpleicons.org/anthropic/c8ff4d" alt="Claude" onerror="toolFallback(this,'Claude')">
+        </div>
+        <div class="tool-icon tb" style="--sz:74px;--dur:8.5s;--delay:.6s;left:68%;top:16%">
+          <img src="https://cdn.simpleicons.org/python/c8ff4d" alt="Python" onerror="toolFallback(this,'Python')">
+        </div>
+        <div class="tool-icon" style="--sz:68px;--dur:9.5s;--delay:1.1s;left:14%;top:44%">
+          <img src="https://cdn.simpleicons.org/github/c8ff4d" alt="GitHub" onerror="toolFallback(this,'GitHub')">
+        </div>
+        <div class="tool-icon tb" style="--sz:82px;--dur:7s;--delay:.3s;left:58%;top:52%">
+          <img src="https://cdn.simpleicons.org/git/c8ff4d" alt="Git" onerror="toolFallback(this,'Git')">
+        </div>
+        <div class="tool-icon" style="--sz:72px;--dur:8s;--delay:1.6s;left:36%;top:72%">
+          <img src="https://cdn.simpleicons.org/n8n/c8ff4d" alt="n8n" onerror="toolFallback(this,'n8n')">
+        </div>
+        <div class="tool-icon tb" style="--sz:64px;--dur:9s;--delay:.9s;left:80%;top:74%">
+          <img src="https://cdn.simpleicons.org/pandas/c8ff4d" alt="pandas" onerror="toolFallback(this,'pandas')">
+        </div>
+      </div>
+      <div class="meta"><span class="name">DANIEL ESPITIA</span><span>WHAT I WORK WITH</span><span>05 / 07</span></div>
+    </section>
+
+    <!-- 6 · BUILT WITH AI (honest, not boastful) -->
+    <section class="slide built">
+      <div class="tag r d1">Why I made this with AI</div>
+      <h2 class="r d2" style="font-size:clamp(30px,4.4vw,60px)">I built this deck<br>with <span class="accent">Claude.</span></h2>
+      <p class="lead r d3">Not to show off. I did it because I really believe in this tool, and I wanted you to see the kind of thing it lets me put together in a short amount of time. The 3D, the animations, the clickable parts, it all came from one conversation. That's the sort of work I'd be doing for your clients.</p>
+      <div class="codeline r d4">$ claude → interactive_3d_deck.html</div>
+      <div class="meta"><span class="name">DANIEL ESPITIA</span><span>WHY AI</span><span>06 / 07</span></div>
+    </section>
+
+    <!-- 7 · GOALS -->
+    <section class="slide">
+      <div class="tag r d1">Where I'm headed</div>
+      <h2 class="r d2">I want to get good<br>at <span class="accent">AI consulting.</span></h2>
+      <p class="lead r d3">This is the work I want to grow into, and getting to do it next to someone who's been building real AI systems for 25 years is a rare chance. I'm not just looking for a job. I want to get genuinely good at this.</p>
+      <div class="contact r d4">
+        <div><span>email ·</span> daniel.espitiabarrios99@gmail.com</div>
+        <div><span>linkedin ·</span> /in/daniel-a-espitia-248997235</div>
+        <div><span>based ·</span> Bogotá, Colombia · works on Eastern Time</div>
+      </div>
+      <div class="meta"><span class="name">DANIEL ESPITIA</span><span>LET'S BUILD</span><span>07 / 07</span></div>
+    </section>
+
+  </div>
+
+  <!-- personal info card -->
+  <div class="pcard" id="pcard">
+    <div class="pc-close" onclick="hidePcard()">✕</div>
+    <div class="pc-emoji" id="pc-emoji"></div>
+    <h4 id="pc-title"></h4>
+    <p id="pc-text"></p>
+    <div class="pc-meta" id="pc-meta"></div>
+  </div>
+
+  <!-- DETAIL: PROJECT 1 -->
+  <div class="detail" id="detail-p1">
+    <div class="detail-head">
+      <div><div class="dtag">Project 01 · running on real data</div><h2>The pipeline, six steps that work</h2><div class="sub">find → filter → enrich → human check → decision-makers → outreach</div></div>
+      <button class="close" onclick="closeDetail()">CLOSE ✕</button>
+    </div>
+    <div class="flow">
+      <div class="step"><div class="sn">STEP 01</div><h4>Jobs scraper</h4><div class="res">51</div><div class="tool">roles pulled · Apify · runs weekly</div><div class="arrow">→</div></div>
+      <div class="step"><div class="sn">STEP 02</div><h4>ICP filter</h4><div class="res">6</div><div class="tool">companies fit · Python logic</div><div class="arrow">→</div></div>
+      <div class="step"><div class="sn">STEP 03</div><h4>Enrichment</h4><div class="res">✓</div><div class="tool">funding · size · HQ · Apify + Claude</div><div class="arrow">→</div></div>
+      <div class="step human"><div class="sn">STEP 04</div><h4>Human check</h4><div class="res">2</div><div class="tool">prioritized · founder · ~15 min/wk</div><div class="arrow">→</div></div>
+      <div class="step"><div class="sn">STEP 05</div><h4>Decision makers</h4><div class="res">4</div><div class="tool">verified contacts · Apify</div><div class="arrow">→</div></div>
+      <div class="step"><div class="sn">STEP 06</div><h4>Outreach</h4><div class="res">Ready</div><div class="tool">personalized msg · Claude API</div></div>
+    </div>
+    <div class="footnote">
+      <div class="fn ai">Where Claude does the heavy lifting (steps 3, 5, 6): it reads the role, pulls out the criteria, builds the search, scores the profiles, and drafts the first message.</div>
+      <div class="fn hu">Where the human stays in charge (step 4): the founder skims the enriched companies and drops the weak ones. AI preps, the person decides. About 15 minutes a week.</div>
+    </div>
+  </div>
+
+  <!-- DETAIL: PROJECT 2 -->
+  <div class="detail" id="detail-p2">
+    <div class="detail-head">
+      <div><div class="dtag">Project 02 · how I made the call</div><h2>Five tools, one clear answer</h2><div class="sub">criteria → research → live test → recommendation</div></div>
+      <button class="close" onclick="closeDetail()">CLOSE ✕</button>
+    </div>
+    <div class="dframe">
+      <div class="dbox"><div class="dn">01 · CRITERIA</div><h4>Decide what mattered first</h4><p>I set the scorecard before looking at a single tool: <span class="key">sourcing quality, multichannel outreach, honest pricing,</span> and the dealbreaker, it had to plug into the ATS the team already used, not replace it.</p></div>
+      <div class="dbox"><div class="dn">02 · RESEARCH</div><h4>Map all five</h4><p>I dug into each tool's features, pricing, and integrations. The thing nobody advertised: <span class="key">none of them documented real coverage for the region we needed.</span> That gap became the whole question.</p></div>
+      <div class="dbox"><div class="dn">03 · LIVE TEST</div><h4>Prove it on a real role</h4><p>I booked demos and ran the same real job through each one. <span class="key">I tested the thing that mattered most</span> instead of trusting the sales deck: profile volume, contact quality, how good the outreach actually was.</p></div>
+      <div class="dbox win"><div class="dn">04 · THE CALL</div><h4>One winner, clear reasons</h4><p>One tool won on <span class="key">ATS integrations, real multichannel outreach, flat transparent pricing, and a multi-client setup built for agencies.</span> A strong runner-up got cut, its integrations were locked behind enterprise pricing.</p></div>
+    </div>
+    <div class="footnote">
+      <div class="fn ai">The point: tell the real tools from the hype, and test the claim that matters before anyone spends money. That's the judgment this job is asking for.</div>
+    </div>
+  </div>
+
+  <div class="hint">← / → or SPACE to move · F for fullscreen · things are clickable</div>
+
+<script>
+/* ---------- THREE.JS PARTICLE FIELD ---------- */
+(function(){
+  const canvas=document.getElementById('bg3d');
+  const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));renderer.setSize(window.innerWidth,window.innerHeight);
+  const scene=new THREE.Scene();scene.fog=new THREE.FogExp2(0x070b0a,0.055);
+  const camera=new THREE.PerspectiveCamera(60,window.innerWidth/window.innerHeight,0.1,100);camera.position.z=14;
+  const COUNT=2200;const positions=new Float32Array(COUNT*3),colors=new Float32Array(COUNT*3);
+  const c1=new THREE.Color(0xc8ff4d),c2=new THREE.Color(0x1e6b4f);
+  for(let i=0;i<COUNT;i++){const r=6+Math.random()*7,theta=Math.random()*Math.PI*2,phi=Math.acos(2*Math.random()-1);positions[i*3]=r*Math.sin(phi)*Math.cos(theta);positions[i*3+1]=r*Math.sin(phi)*Math.sin(theta);positions[i*3+2]=r*Math.cos(phi);const mix=Math.pow(Math.random(),2.2);const col=c2.clone().lerp(c1,mix);colors[i*3]=col.r;colors[i*3+1]=col.g;colors[i*3+2]=col.b;}
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(positions,3));geo.setAttribute('color',new THREE.BufferAttribute(colors,3));
+  const sprite=(function(){const cv=document.createElement('canvas');cv.width=cv.height=64;const ctx=cv.getContext('2d');const g=ctx.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(0.3,'rgba(255,255,255,0.7)');g.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=g;ctx.fillRect(0,0,64,64);return new THREE.CanvasTexture(cv);})();
+  const mat=new THREE.PointsMaterial({size:0.13,map:sprite,vertexColors:true,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:0.9});
+  const points=new THREE.Points(geo,mat);scene.add(points);
+  const core=new THREE.Mesh(new THREE.IcosahedronGeometry(3.4,1),new THREE.MeshBasicMaterial({color:0x1e6b4f,wireframe:true,transparent:true,opacity:0.12}));scene.add(core);
+  let mx=0,my=0,tmx=0,tmy=0;
+  window.addEventListener('mousemove',e=>{tmx=(e.clientX/window.innerWidth-0.5);tmy=(e.clientY/window.innerHeight-0.5);});
+  const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function animate(t){requestAnimationFrame(animate);const time=t*0.0001;points.rotation.y=time*1.6;points.rotation.x=Math.sin(time*0.8)*0.15;core.rotation.y=-time*1.2;core.rotation.x=time*0.6;mx+=(tmx-mx)*0.04;my+=(tmy-my)*0.04;camera.position.x=mx*3;camera.position.y=-my*3;camera.lookAt(0,0,0);renderer.render(scene,camera);}
+  if(!reduced)requestAnimationFrame(animate);else renderer.render(scene,camera);
+  window.addEventListener('resize',()=>{camera.aspect=window.innerWidth/window.innerHeight;camera.updateProjectionMatrix();renderer.setSize(window.innerWidth,window.innerHeight);});
+})();
+
+/* ---------- SLIDE NAV ---------- */
+const slides=[...document.querySelectorAll('.slide')];
+const dotsWrap=document.getElementById('dots');const progress=document.getElementById('progress');
+let i=0,animating=false,detailOpen=false;
+slides.forEach((_,n)=>{const b=document.createElement('button');b.className='dot'+(n===0?' on':'');b.onclick=()=>go(n);dotsWrap.appendChild(b);});
+const dots=[...document.querySelectorAll('.dot')];
+progress.style.width=(1/slides.length*100)+'%';
+function go(n){
+  if(detailOpen||n<0||n>=slides.length||n===i||animating)return;
+  hidePcard();resetBubbles();
+  animating=true;const cur=slides[i];cur.classList.add('leaving');cur.classList.remove('active');dots[i].classList.remove('on');
+  setTimeout(()=>cur.classList.remove('leaving'),900);
+  i=n;slides[i].classList.add('active');dots[i].classList.add('on');progress.style.width=((i+1)/slides.length*100)+'%';
+  setTimeout(()=>animating=false,650);
+}
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){if(detailOpen)closeDetail();hidePcard();return;}
+  if(e.key==='ArrowRight'||e.key===' '){e.preventDefault();go(i+1)}
+  if(e.key==='ArrowLeft'){go(i-1)}
+  if(e.key==='f'||e.key==='F'){if(!document.fullscreenElement)document.documentElement.requestFullscreen();else document.exitFullscreen();}
+});
+document.getElementById('deck').addEventListener('click',e=>{
+  if(detailOpen||e.target.closest('.dot')||e.target.closest('.card')||e.target.closest('.bubble')||e.target.closest('.pcard'))return;
+  const half=window.innerWidth/2;go(e.clientX>half?i+1:i-1);
+});
+
+/* ---------- DETAIL ---------- */
+function openDetail(id){detailOpen=true;document.getElementById('detail-'+id).classList.add('open');const steps=document.querySelectorAll('#detail-'+id+' .step, #detail-'+id+' .dbox');steps.forEach((s,n)=>{s.style.animationDelay=(0.12+n*0.09)+'s';});}
+function closeDetail(){detailOpen=false;document.querySelectorAll('.detail').forEach(d=>d.classList.remove('open'));}
+
+/* ---------- CARD TILT ---------- */
+document.querySelectorAll('.card').forEach(card=>{
+  card.addEventListener('mousemove',e=>{const r=card.getBoundingClientRect();const px=(e.clientX-r.left)/r.width;const py=(e.clientY-r.top)/r.height;const rx=(0.5-py)*14,ry=(px-0.5)*14;card.style.transform=`rotateX(${rx}deg) rotateY(${ry}deg) translateZ(18px)`;card.style.setProperty('--mx',(px*100)+'%');card.style.setProperty('--my',(py*100)+'%');});
+  card.addEventListener('mouseleave',()=>{card.style.transform='rotateX(0) rotateY(0) translateZ(0)';});
+});
+
+/* ---------- BUBBLES ---------- */
+const pcard=document.getElementById('pcard');
+function popBubble(bubble){
+  if(bubble.classList.contains('popped'))return;
+  const rect=bubble.getBoundingClientRect();
+  const cx=rect.left+rect.width/2, cy=rect.top+rect.height/2;
+  for(let k=0;k<12;k++){
+    const f=document.createElement('div');f.className='frag';document.body.appendChild(f);
+    const ang=(Math.PI*2/12)*k+Math.random()*0.4;const dist=40+Math.random()*50;
+    f.style.left=cx+'px';f.style.top=cy+'px';
+    f.animate([{transform:'translate(-50%,-50%) scale(1)',opacity:1},{transform:`translate(${Math.cos(ang)*dist}px,${Math.sin(ang)*dist}px) scale(0)`,opacity:0}],{duration:550,easing:'cubic-bezier(.2,.8,.3,1)'});
+    setTimeout(()=>f.remove(),560);
+  }
+  bubble.classList.add('popped');
+  document.getElementById('pc-emoji').textContent=bubble.dataset.emoji;
+  document.getElementById('pc-title').textContent=bubble.dataset.title;
+  document.getElementById('pc-text').textContent=bubble.dataset.text;
+  document.getElementById('pc-meta').textContent=bubble.dataset.meta;
+  let px=cx-170, py=cy-40;
+  px=Math.max(20,Math.min(px,window.innerWidth-360));
+  py=Math.max(20,Math.min(py,window.innerHeight-260));
+  pcard.style.left=px+'px';pcard.style.top=py+'px';pcard.classList.add('show');
+}
+function hidePcard(){pcard.classList.remove('show');}
+function resetBubbles(){document.querySelectorAll('.bubble.popped').forEach(b=>{b.classList.remove('popped');});}
+document.querySelectorAll('.bubble').forEach(b=>{b.addEventListener('click',e=>{e.stopPropagation();popBubble(b);});});
+
+/* ---------- TOOL ICON FALLBACK ---------- */
+function toolFallback(img,label){
+  if(!img||!img.parentElement)return;
+  const wrap=img.parentElement;
+  wrap.style.width='auto';wrap.style.height='auto';
+  const pill=document.createElement('span');pill.className='tool-pill';pill.textContent=label;
+  img.replaceWith(pill);
+}
+/* watchdog: if a logo hasn't loaded shortly, fall back to a pill */
+setTimeout(()=>{document.querySelectorAll('.tool-icon img').forEach(im=>{if(!(im.complete&&im.naturalWidth>0))toolFallback(im,im.alt||'tool');});},6000);
+</script>
+</body>
+</html>
